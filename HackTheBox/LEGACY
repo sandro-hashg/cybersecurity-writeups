@@ -1,0 +1,133 @@
+# HTB - Legacy
+
+## 1. Target
+- Machine: Legacy
+- IP: 10.129.227.181 
+- OS: Windows 
+- Difficulty: Easy
+## 2. Recon 
+### Nmap
+```bash
+nmap -sC -sV 10.129.227.181
+```
+
+### Results
+
+- 135 → MSRPC
+- 139 → NetBIOS/SMB 
+- 445 → Microsoft-DS/SMB
+
+### Ragionamento
+
+La presenza di Windows XP insieme alle porte `139/445` rende **SMB** il principale servizio da enumerare.
+
+---
+## 2. SMB Enumeration
+
+Tentativo di accesso Guest:
+
+```
+smbclient -L //10.129.227.181 -U guest -N
+```
+
+Risultato:
+
+```
+NT_STATUS_LOGON_FAILURE
+```
+
+Quindi non abbiamo ottenuto un accesso SMB Guest utilizzabile.
+
+---
+
+## 3. Vulnerability Enumeration
+
+Abbiamo eseguito:
+
+```
+nmap --script vuln -p 139,445 10.129.227.181
+```
+
+Durante la fase di enumerazione abbiamo rilevato:
+
+```
+MS17-010
+CVE-2017-0143
+```
+
+Successivamente abbiamo analizzato i moduli Metasploit relativi a MS17-010.
+
+### Risultati
+
+**EternalBlue**
+
+```
+exploit/windows/smb/ms17_010_eternalblue
+```
+
+Non compatibile con il target Windows XP: i target disponibili nel modulo sono sistemi Windows successivi.
+
+**MS17-010 Psexec**
+
+```
+exploit/windows/smb/ms17_010_psexec
+```
+
+Il `check` ha confermato:
+
+```
+The target is vulnerable.
+Windows 5.1 x86 (32-bit)
+```
+
+Ma l'exploit ha restituito:
+
+```
+Unable to find accessible named pipe!
+```
+
+Quindi non abbiamo ottenuto una sessione.
+
+**MS17-010 Command**
+
+Richiede una named pipe e una share scrivibile; non abbiamo proseguito su questa strada.
+
+**DoublePulsar**
+
+Richiede un implant DoublePulsar già presente sul target; non abbiamo evidenze che fosse presente.
+
+---
+
+## 4. MS08-067 / CVE-2008-4250
+
+Il percorso di compromissione utilizzato dalla soluzione ufficiale/walkthrough di Legacy sfrutta:
+
+**CVE-2008-4250 — MS08-067**
+
+La vulnerabilità riguarda il servizio Windows Server tramite una falla nel componente NetAPI.
+
+Exploit Metasploit:
+
+```
+exploit/windows/smb/ms08_067_netapi
+```
+
+### Nota importante
+
+Nel nostro tentativo finale il modulo Metasploit ha restituito:
+
+```
+The target is not exploitable.
+```
+
+e la scansione specifica:
+
+```
+nmap --script smb-vuln-ms08-067 -p 445 10.129.227.181
+```
+
+non ha restituito una conferma positiva.
+
+Tuttavia, il walkthrough della macchina utilizza **MS08-067 / CVE-2008-4250** come percorso di exploit.
+
+---
